@@ -28,7 +28,7 @@ import { appendFileSync } from "node:fs";
 import { findNameInBody, parseArguments } from "./args.ts";
 import { DEFAULT_SETTINGS, type XmlToolsSettings } from "./config.ts";
 import { HALT_MARKERS, type SplitEvent, ToolCallSplitter } from "./parser.ts";
-import { prependToFirstUser, renderToolInstructions, rewriteMessages } from "./prompt.ts";
+import { foldHistory, prependToFirstUser, renderToolInstructions, rewriteMessages } from "./prompt.ts";
 import { abortableSleep, formatTally, isRateLimitError, RateLimiter } from "./rate-limit.ts";
 
 /** How many times a rate-limited (429) request is retried here before the error goes to Pi's own retry. */
@@ -46,13 +46,15 @@ export function buildRequestContext(
 	model: Model<Api>,
 	context: TranscriptContext,
 	instructionsIn: XmlToolsSettings["instructionsIn"] = "user",
+	historyIn: XmlToolsSettings["historyIn"] = "messages",
 ): { context: TranscriptContext; tools: Tool[] } {
 	const tools = getCurrentTools(context.messages);
 	const basePrompt = getCurrentSystemPrompt(context.messages);
 	const systemPrompt = tools.length ? [basePrompt, renderToolInstructions(tools)].filter(Boolean).join("\n\n") : basePrompt;
-	const messages = rewriteMessages(collapseSystemMessages(context).messages, {
+	let messages = rewriteMessages(collapseSystemMessages(context).messages, {
 		supportsImages: model.input.includes("image"),
 	});
+	if (historyIn === "user") messages = foldHistory(messages);
 	if (instructionsIn === "system") return { context: normalizeContext({ systemPrompt, messages, tools: [] }), tools };
 	// No systemPrompt and no tools, so normalizeContext adds no system message.
 	return { context: normalizeContext({ messages: prependToFirstUser(messages, systemPrompt), tools: [] }), tools };
@@ -300,12 +302,16 @@ export function createXmlToolsStream(
 			};
 
 			try {
-				const { context: requestContext, tools: currentTools } = buildRequestContext(model, context, settings.instructionsIn);
+				const { context: requestContext, tools: currentTools } = buildRequestContext(model, context, settings.instructionsIn, settings.historyIn);
 				tools.push(...currentTools);
 				// With the prompt in the first user message, models copy the wrapper's
-				// closing tag onto their replies (Gemma 3 does on most turns).
+				// closing tag onto their replies (Gemma 3 does on most turns), and with
+				// the history in it, the tags around their own turns in the transcript.
 				const splitter = new ToolCallSplitter({
-					drop: settings.instructionsIn === "user" ? ["</instructions>"] : [],
+					drop: [
+						...(settings.instructionsIn === "user" ? ["</instructions>"] : []),
+						...(settings.historyIn === "user" ? ["<assistant>", "</assistant>"] : []),
+					],
 				});
 
 				const innerModel = { ...model, api: "openai-completions" } as Model<"openai-completions">;

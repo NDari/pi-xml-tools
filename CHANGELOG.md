@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- Added: a `historyIn` option (default `"messages"`). Set to `"user"`, the turns before the last user message are written as a transcript in a `<conversation>` block at the start of that message, for gateways that read only the last message, where the model otherwise forgets everything before it. Copies of the transcript's `<assistant>` tags are removed from replies. Also `--xml-tools-history-in` and `PI_XML_TOOLS_HISTORY_IN`.
+
 ## [0.4.0]
 
 - Added: a footer status with the last minute's tally, e.g. `xml-tools: 14/120 req · 182k/500k tok (60s)`. It updates every second and disappears when nothing was sent in the last minute.

@@ -211,6 +211,53 @@ export function prependToFirstUser(messages: Message[], instructions: string | u
 	return out;
 }
 
+/**
+ * Move the turns before the last user message into that message, written as a
+ * transcript, for gateways that read only the last message. Run it on
+ * rewriteMessages' output, so tool calls and results are already text.
+ * Thinking is left out; images stay where they were.
+ */
+export function foldHistory(messages: Message[]): Message[] {
+	let last = -1;
+	for (let i = messages.length - 1; i >= 0; i--) {
+		if (messages[i].role === "user") {
+			last = i;
+			break;
+		}
+	}
+	if (last <= 0) return messages;
+	const out: (TextContent | ImageContent)[] = [];
+	const text = (t: string) => {
+		const prev = out[out.length - 1];
+		if (prev?.type === "text") out[out.length - 1] = { type: "text", text: prev.text + t };
+		else out.push({ type: "text", text: t });
+	};
+	// The text and images of a message, text parts separated by a blank line.
+	const write = (message: Message) => {
+		const content = typeof message.content === "string" ? [{ type: "text", text: message.content } as TextContent] : message.content;
+		let first = true;
+		for (const part of content) {
+			if (part.type === "text") {
+				if (!first) text("\n\n");
+				text(part.text);
+				first = false;
+			} else if (part.type === "image") {
+				out.push(part);
+			}
+		}
+	};
+	text("<conversation>\nThe conversation so far, oldest first. Answer the message after it.\n");
+	for (const message of messages.slice(0, last)) {
+		const tag = message.role === "assistant" ? "assistant" : "user";
+		text(`\n<${tag}>\n`);
+		write(message);
+		text(`\n</${tag}>\n`);
+	}
+	text("</conversation>\n\n");
+	write(messages[last]);
+	return [{ ...(messages[last] as UserMessage), content: out }, ...messages.slice(last + 1)];
+}
+
 function renderAssistant(message: AssistantMessage): string {
 	const parts: string[] = [];
 	for (const block of message.content) {

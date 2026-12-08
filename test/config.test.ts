@@ -46,6 +46,7 @@ test("precedence: session > flags > env > settings > defaults", () => {
 test("settings.json values, and per-model entries are no longer accepted", () => {
 	const config = parseConfig({
 		instructionsIn: "system",
+		historyIn: "user",
 		decodeEntities: "auto",
 		stopSequences: false,
 		debugLog: "~/logs/xml.jsonl",
@@ -53,11 +54,13 @@ test("settings.json values, and per-model entries are no longer accepted", () =>
 	assert.deepEqual(config.warnings, []);
 	assert.deepEqual(config.settings, {
 		instructionsIn: "system",
+		historyIn: "user",
 		decodeEntities: "auto",
 		stopSequences: false,
 		debugLog: `${homedir()}/logs/xml.jsonl`,
 	});
 	assert.deepEqual(parseConfig({ debugLog: null }).settings, { debugLog: undefined });
+	assert.deepEqual(parseConfig({ historyIn: "all" }).warnings, ['xmlTools.historyIn must be "messages" or "user".']);
 	assert.deepEqual(parseConfig({ models: {} }).warnings, ["xmlTools.models is not a known setting."]);
 	assert.deepEqual(parseConfig({ extraStop: ["x"] }).warnings, ["xmlTools.extraStop is not a known setting."]);
 });
@@ -77,6 +80,8 @@ test("environment variables keep their existing meaning", () => {
 	assert.equal(settingsFromEnv({ PI_XML_TOOLS_DECODE_ENTITIES: "AUTO" }).decodeEntities, "auto");
 	assert.equal(settingsFromEnv({ PI_XML_TOOLS_DECODE_ENTITIES: "yes" }).decodeEntities, true);
 	assert.equal(settingsFromEnv({ PI_XML_TOOLS_INSTRUCTIONS_IN: "System" }).instructionsIn, "system");
+	assert.equal(settingsFromEnv({ PI_XML_TOOLS_HISTORY_IN: "User" }).historyIn, "user");
+	assert.equal(settingsFromEnv({ PI_XML_TOOLS_HISTORY_IN: "messages" }).historyIn, "messages");
 	assert.equal(settingsFromEnv({ PI_XML_TOOLS_DEBUG: " " }).debugLog, undefined);
 	assert.equal(settingsFromEnv({ PI_XML_TOOLS_DEBUG: "~/x.jsonl" }).debugLog, `${homedir()}/x.jsonl`);
 	assert.deepEqual(providersFromEnv({ PI_XML_TOOLS_PROVIDERS: "a, b,," }), ["a", "b"]);
@@ -87,6 +92,8 @@ test("option text form: strict parsing and round trip", () => {
 	assert.deepEqual(parseOptionText("decodeEntities", "off"), { ok: true, value: false });
 	assert.deepEqual(parseOptionText("stopSequences", "no"), { ok: true, value: false });
 	assert.deepEqual(parseOptionText("instructionsIn", "SYSTEM"), { ok: true, value: "system" });
+	assert.deepEqual(parseOptionText("historyIn", "User"), { ok: true, value: "user" });
+	assert.equal(parseOptionText("historyIn", "system").ok, false);
 	assert.deepEqual(parseOptionText("debugLog", "  "), { ok: true, value: undefined });
 	const bad = parseOptionText("instructionsIn", "assistant");
 	assert.equal(bad.ok, false);

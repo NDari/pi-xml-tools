@@ -191,3 +191,13 @@ test("a copied </instructions> tag is dropped when asked", () => {
 	// Without the option, the text is kept as written.
 	assert.ok(run(t, 1).text.includes("</instructions>"));
 });
+
+test("copied <assistant> tags are dropped when asked", () => {
+	const t = `<assistant>\nChecking.\n<tool_call name="bash">\n<parameter name="command">ls</parameter>\n</tool_call>\n</assistant>`;
+	for (const seed of SEEDS) {
+		const r = run(t, seed, ["<assistant>", "</assistant>"]);
+		assert.equal(r.calls.length, 1);
+		assert.equal(r.text.trim(), "Checking.");
+		assert.ok(!r.text.includes("assistant"));
+	}
+});

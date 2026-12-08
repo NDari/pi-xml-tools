@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { prependToFirstUser, renderToolInstructions } from "../src/prompt.ts";
+import { foldHistory, prependToFirstUser, renderToolInstructions, rewriteMessages } from "../src/prompt.ts";
 
 test("tool list uses headings, not <tool> tags, and warns against code fences", () => {
 	const text = renderToolInstructions([
@@ -33,4 +33,54 @@ test("instructions are prepended to the first user message only", () => {
 	// Nothing to add, or no user message yet.
 	assert.equal(prependToFirstUser(messages, undefined), messages);
 	assert.equal(prependToFirstUser([], "P")[0].role, "user");
+});
+
+test("history is folded into the last user message as a transcript", () => {
+	const img = { type: "image", data: "x", mimeType: "image/png" };
+	const messages: any[] = [
+		{ role: "user", content: [{ type: "text", text: "look" }, img], timestamp: 1 },
+		{ role: "assistant", content: [{ type: "text", text: "a cat" }], timestamp: 2 },
+		{ role: "user", content: [{ type: "text", text: "and" }, { type: "text", text: "now?" }], timestamp: 3 },
+	];
+	const out = foldHistory(messages);
+	assert.equal(out.length, 1);
+	assert.equal(out[0].role, "user");
+	assert.equal(out[0].timestamp, 3);
+	assert.deepEqual(out[0].content, [
+		{ type: "text", text: "<conversation>\nThe conversation so far, oldest first. Answer the message after it.\n\n<user>\nlook" },
+		img,
+		{
+			type: "text",
+			text: "\n</user>\n\n<assistant>\na cat\n</assistant>\n</conversation>\n\nand\n\nnow?",
+		},
+	]);
+	assert.equal(messages.length, 3, "input is not mutated");
+	assert.equal(messages[2].content.length, 2, "input is not mutated");
+	// Nothing to fold: a single user message, or none.
+	const single: any[] = [{ role: "user", content: "hi", timestamp: 1 }];
+	assert.equal(foldHistory(single), single);
+	assert.deepEqual(foldHistory([]), []);
+});
+
+test("folded history carries tool calls and results, and takes the instructions first", () => {
+	const messages: any[] = [
+		{ role: "user", content: "Read a.txt", timestamp: 1 },
+		{
+			role: "assistant",
+			content: [
+				{ type: "thinking", thinking: "secret" },
+				{ type: "toolCall", id: "c1", name: "read", arguments: { path: "a.txt" } },
+			],
+			timestamp: 2,
+		},
+		{ role: "toolResult", toolCallId: "c1", toolName: "read", content: [{ type: "text", text: "A" }], isError: false, timestamp: 3 },
+	];
+	const out = prependToFirstUser(foldHistory(rewriteMessages(messages, { supportsImages: false })), "P");
+	assert.equal(out.length, 1);
+	const text = (out[0].content as any[])[0].text as string;
+	assert.ok(text.startsWith("<instructions>\nP\n</instructions>\n\n<conversation>\n"), text);
+	assert.ok(text.includes("<user>\nRead a.txt\n</user>"), text);
+	assert.ok(text.includes('<assistant>\n<tool_call name="read">'), text);
+	assert.ok(text.endsWith('</conversation>\n\n<tool_result name="read" status="ok">\nA\n</tool_result>'), text);
+	assert.ok(!text.includes("secret"), "thinking is left out");
 });

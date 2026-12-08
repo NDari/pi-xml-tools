@@ -21,10 +21,13 @@ import { homedir } from "node:os";
 
 export type DecodeEntities = boolean | "auto";
 export type InstructionsIn = "user" | "system";
+export type HistoryIn = "messages" | "user";
 
 export interface XmlToolsSettings {
 	/** Where the system prompt (Pi's prompt plus the tool instructions) goes. */
 	instructionsIn: InstructionsIn;
+	/** Where the turns before the last user message go: as messages, or as a transcript inside that message. */
+	historyIn: HistoryIn;
 	/** Decode XML entities (&amp; etc.) in string values, for models that escape them. See ParseOptions in args.ts. */
 	decodeEntities: DecodeEntities;
 	/** Add `stop: ["<tool_result"]` to requests so the server stops the model before it invents a result. */
@@ -45,6 +48,7 @@ export type SettingsLayer = Partial<XmlToolsSettings>;
 
 export const DEFAULT_SETTINGS: XmlToolsSettings = {
 	instructionsIn: "user",
+	historyIn: "messages",
 	decodeEntities: false,
 	stopSequences: true,
 	rateLimit: true,
@@ -78,6 +82,15 @@ export const OPTIONS: OptionInfo[] = [
 		env: "PI_XML_TOOLS_INSTRUCTIONS_IN",
 		flag: "xml-tools-instructions-in",
 		choices: ["user", "system"],
+	},
+	{
+		key: "historyIn",
+		label: "History in",
+		description:
+			"Where the turns before the last user message are sent. messages: as normal messages. user: written as a transcript (a <conversation> block with <user> and <assistant> turns, thinking left out) at the start of the last user message, so the request has a single user message. For gateways that read only the last message, where the model otherwise forgets everything before it.",
+		env: "PI_XML_TOOLS_HISTORY_IN",
+		flag: "xml-tools-history-in",
+		choices: ["messages", "user"],
 	},
 	{
 		key: "decodeEntities",
@@ -155,6 +168,8 @@ export function parseOptionText(key: SettingKey, text: string): ParsedValue {
 	switch (key) {
 		case "instructionsIn":
 			return /^(user|system)$/i.test(t) ? { ok: true, value: t.toLowerCase() as InstructionsIn } : bad();
+		case "historyIn":
+			return /^(messages|user)$/i.test(t) ? { ok: true, value: t.toLowerCase() as HistoryIn } : bad();
 		case "decodeEntities":
 			if (/^auto$/i.test(t)) return { ok: true, value: "auto" };
 			if (ON.test(t)) return { ok: true, value: true };
@@ -232,6 +247,8 @@ export function settingsFromEnv(env: NodeJS.ProcessEnv = process.env): SettingsL
 	if (decode !== undefined) out.decodeEntities = /^auto$/i.test(decode) ? "auto" : ON.test(decode);
 	const where = get("PI_XML_TOOLS_INSTRUCTIONS_IN");
 	if (where !== undefined) out.instructionsIn = /^system$/i.test(where) ? "system" : "user";
+	const history = get("PI_XML_TOOLS_HISTORY_IN");
+	if (history !== undefined) out.historyIn = /^user$/i.test(history) ? "user" : "messages";
 	for (const [name, key] of [
 		["PI_XML_TOOLS_REQUEST_RATE", "requestRate"],
 		["PI_XML_TOOLS_TOKEN_RATE", "tokenRate"],
@@ -284,6 +301,10 @@ export function parseConfig(raw: unknown): ParsedConfig {
 			case "instructionsIn":
 				if (value === "user" || value === "system") out.instructionsIn = value;
 				else warn('must be "user" or "system".');
+				break;
+			case "historyIn":
+				if (value === "messages" || value === "user") out.historyIn = value;
+				else warn('must be "messages" or "user".');
 				break;
 			case "decodeEntities":
 				if (typeof value === "boolean" || value === "auto") out.decodeEntities = value;
