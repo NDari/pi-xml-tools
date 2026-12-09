@@ -16,6 +16,23 @@ test("tool list uses headings, not <tool> tags, and warns against code fences", 
 	assert.ok(text.includes('<tool_call name="read">\n<parameter name="path">src/index.ts</parameter>\n</tool_call>'));
 });
 
+test("instructions open by saying the tools are connected", () => {
+	// Models given tools as text next to native function declarations (added
+	// by some gateways) assumed the text tools were not connected.
+	const text = renderToolInstructions([
+		{ name: "read", description: "Read a file.", parameters: { type: "object", properties: {} } } as any,
+	]);
+	const [opening] = text.split("\n\nTo call a tool, write a tool call block");
+	assert.equal(
+		opening,
+		"# Tool use\n\nYou can call tools to act on the user's machine. These tools are connected: " +
+			"every tool call you write in the format below is run on the user's machine and its result is sent back to you. " +
+			"They are described here as text instead of as function declarations, but they work the same way. " +
+			"If other tools or functions are also offered to you, do not use them for reading or writing files, " +
+			"running commands or searching the user's project; use the tools listed below.",
+	);
+});
+
 test("instructions are prepended to the first user message only", () => {
 	const messages: any[] = [
 		{ role: "user", content: "Read README.md", timestamp: 1 },

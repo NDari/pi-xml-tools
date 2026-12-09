@@ -24,7 +24,9 @@ export function renderToolInstructions(tools: Tool[]): string {
 	const toolList = tools.map(renderTool).join("\n\n");
 	return `# Tool use
 
-You can call tools to act on the user's machine. To call a tool, write a tool call block in exactly this format:
+You can call tools to act on the user's machine. These tools are connected: every tool call you write in the format below is run on the user's machine and its result is sent back to you. They are described here as text instead of as function declarations, but they work the same way. If other tools or functions are also offered to you, do not use them for reading or writing files, running commands or searching the user's project; use the tools listed below.
+
+To call a tool, write a tool call block in exactly this format:
 
 <tool_call name="TOOL_NAME">
 <parameter name="PARAMETER_NAME">VALUE</parameter>

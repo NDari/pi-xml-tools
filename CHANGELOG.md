@@ -1,6 +1,7 @@
 ## [Unreleased]
 
 - Added: a `historyIn` option (default `"messages"`). Set to `"user"`, the turns before the last user message are written as a transcript in a `<conversation>` block at the start of that message, for gateways that read only the last message, where the model otherwise forgets everything before it. Copies of the transcript's `<assistant>` tags are removed from replies. Also `--xml-tools-history-in` and `PI_XML_TOOLS_HISTORY_IN`.
+- Changed: the tool instructions now open by saying the tools are connected and run on the user's machine although they are described as text, and that other tools offered to the model are not for files, commands or searching the project. A model behind a gateway that adds its own native function declarations assumed the text tools were not wired up and said it had no tools.
 
 ## [0.4.0]
 
